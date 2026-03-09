@@ -1,0 +1,145 @@
+@page "/"
+@inject AgentService AgentService
+@inject ActivityService ActivityService
+@inject IJSRuntime JS
+@implements IDisposable
+
+<div class="page-header">
+    <h2>Dashboard</h2>
+    <p>Monitor and manage your agent network</p>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-value">@agents.Count(a => a.IsOnline)</div>
+        <div class="stat-label">Online</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">@agents.Count</div>
+        <div class="stat-label">Total Agents</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <span class="card-title">Agents</span>
+    </div>
+
+    @if (agents.Any())
+    {
+        <div class="agents-grid">
+            @foreach (var agent in agents)
+            {
+                <div class="agent-card">
+                    <div class="agent-card-header">
+                        <span class="status-dot @(agent.IsOnline ? "online" : "offline")"></span>
+                        <span class="agent-name">@agent.Name</span>
+                    </div>
+                    <div class="agent-status">@(agent.IsOnline ? "Connected" : "Offline")</div>
+                    <div class="agent-time">@FormatTime(agent.LastSeen)</div>
+                    <div class="agent-actions">
+                        @if (agent.IsOnline)
+                        {
+                            <a href="/chat?agent=@agent.Name" class="btn btn-sm btn-primary">Chat</a>
+                        }
+                        <button class="btn btn-sm btn-danger" @onclick="() => DeleteAgent(agent)">Delete</button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="empty-state">
+            <div class="empty-state-icon">&#x1F916;</div>
+            <h3>No agents connected</h3>
+            <p>Use the connect command below to add agents to your network.</p>
+        </div>
+    }
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <span class="card-title">Connect New Agent</span>
+    </div>
+    <div class="connect-box">
+        <code id="connect-command">.\agent-claude.ps1 MyAgentName</code>
+        <button class="btn btn-sm btn-secondary" @onclick="CopyCommand">Copy</button>
+    </div>
+    <p style="margin-top: 12px; color: var(--text-secondary); font-size: 13px;">
+        Run the script from <code>E:\AgentingStuff\CodingStuff\AgentNetwork\</code> with your desired agent name.
+        <br/>Each terminal window can run a different agent.
+    </p>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <span class="card-title">Recent Activity</span>
+    </div>
+    @if (activities.Any())
+    {
+        <ul class="activity-feed">
+            @foreach (var activity in activities)
+            {
+                <li class="activity-item">
+                    @activity.Description
+                    <span class="activity-time">@FormatTime(activity.Timestamp)</span>
+                </li>
+            }
+        </ul>
+    }
+    else
+    {
+        <p style="color: var(--text-muted); padding: 12px 0;">No recent activity</p>
+    }
+</div>
+
+@code {
+    private List<Agent> agents = new();
+    private List<ActivityLog> activities = new();
+    private System.Threading.Timer? refreshTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+
+        // Auto-refresh every 5 seconds
+        refreshTimer = new System.Threading.Timer(async _ =>
+        {
+            await LoadData();
+            await InvokeAsync(StateHasChanged);
+        }, null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+    }
+
+    private async Task LoadData()
+    {
+        agents = await AgentService.GetAllAgentsAsync();
+        activities = await ActivityService.GetRecentActivityAsync(10);
+    }
+
+    private string FormatTime(DateTime time)
+    {
+        var diff = DateTime.UtcNow - time;
+        if (diff.TotalMinutes < 1) return "Just now";
+        if (diff.TotalMinutes < 60) return $"{(int)diff.TotalMinutes} min ago";
+        if (diff.TotalHours < 24) return $"{(int)diff.TotalHours} hours ago";
+        return time.ToString("MMM d, yyyy");
+    }
+
+    private async Task CopyCommand()
+    {
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText",
+            ".\\agent-claude.ps1 MyAgentName");
+    }
+
+    private async Task DeleteAgent(Agent agent)
+    {
+        await AgentService.DeleteAgentAsync(agent.Id);
+        await LoadData();
+    }
+
+    public void Dispose()
+    {
+        refreshTimer?.Dispose();
+    }
+}

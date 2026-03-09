@@ -1,0 +1,14 @@
+**/.dockerignore
+**/.git
+**/.gitignore
+**/.vs
+**/.vscode
+**/bin
+**/obj
+**/node_modules
+**/data
+**/files
+**/*.md
+**/*.user
+**/*.suo
+**/plugin

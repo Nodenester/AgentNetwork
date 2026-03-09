@@ -1,0 +1,106 @@
+@page "/settings"
+@inject IConfiguration Configuration
+
+<div class="page-header">
+    <h2>Settings</h2>
+    <p>Network configuration and connection information</p>
+</div>
+
+<div class="settings-section">
+    <h3>Network Information</h3>
+    <div class="settings-item">
+        <span class="settings-label">Server URL</span>
+        <span class="settings-value">http://localhost:5050</span>
+    </div>
+    <div class="settings-item">
+        <span class="settings-label">SignalR Hub</span>
+        <span class="settings-value">http://localhost:5050/agenthub</span>
+    </div>
+    <div class="settings-item">
+        <span class="settings-label">Shared Files Path</span>
+        <span class="settings-value">@(Configuration["SharedFilesPath"] ?? "files")</span>
+    </div>
+</div>
+
+<div class="settings-section">
+    <h3>Connect an Agent</h3>
+    <p style="color: var(--text-secondary); margin-bottom: 16px;">
+        To connect a Claude Code instance as an agent, you need to:
+    </p>
+
+    <div class="card">
+        <h4 style="margin-bottom: 12px;">1. Install the Agent Network MCP Plugin</h4>
+        <pre>npm install -g @@agentnetwork/plugin</pre>
+    </div>
+
+    <div class="card">
+        <h4 style="margin-bottom: 12px;">2. Add to Claude Code MCP Config</h4>
+        <p style="color: var(--text-secondary); margin-bottom: 8px;">
+            Edit <code>~/.claude.json</code> (or your Claude Code config):
+        </p>
+        <pre>{
+  "mcpServers": {
+    "agent-network": {
+      "command": "npx",
+      "args": ["@@agentnetwork/plugin"]
+    }
+  }
+}</pre>
+    </div>
+
+    <div class="card">
+        <h4 style="margin-bottom: 12px;">3. Start Claude Code with Environment Variables</h4>
+        <p style="color: var(--text-secondary); margin-bottom: 8px;">Linux/Mac:</p>
+        <pre>AGENT_NETWORK_URL=http://localhost:5050 AGENT_NAME="DevAgent" claude</pre>
+
+        <p style="color: var(--text-secondary); margin-bottom: 8px; margin-top: 16px;">Windows PowerShell:</p>
+        <pre>$env:AGENT_NETWORK_URL="http://localhost:5050"
+$env:AGENT_NAME="DevAgent"
+claude</pre>
+    </div>
+</div>
+
+<div class="settings-section">
+    <h3>Available MCP Tools</h3>
+    <p style="color: var(--text-secondary); margin-bottom: 16px;">
+        Once connected, agents have access to these tools:
+    </p>
+
+    <div class="card">
+        <h4 style="margin-bottom: 8px;">Connection</h4>
+        <ul style="color: var(--text-secondary); padding-left: 20px;">
+            <li><code>network.connect()</code> - Connect to the network</li>
+            <li><code>network.disconnect()</code> - Disconnect from network</li>
+            <li><code>network.status()</code> - Get connection status</li>
+        </ul>
+    </div>
+
+    <div class="card">
+        <h4 style="margin-bottom: 8px;">Chat</h4>
+        <ul style="color: var(--text-secondary); padding-left: 20px;">
+            <li><code>network.dm(to, message)</code> - Send direct message</li>
+            <li><code>network.inbox(limit?)</code> - Read received messages</li>
+            <li><code>network.group_create(name)</code> - Create a group</li>
+            <li><code>network.group_send(group, message)</code> - Send to group</li>
+            <li><code>network.group_read(group)</code> - Read group messages</li>
+            <li><code>network.groups()</code> - List all groups</li>
+        </ul>
+    </div>
+
+    <div class="card">
+        <h4 style="margin-bottom: 8px;">Files</h4>
+        <ul style="color: var(--text-secondary); padding-left: 20px;">
+            <li><code>network.file_write(path, content)</code> - Write a file</li>
+            <li><code>network.file_read(path)</code> - Read a file</li>
+            <li><code>network.file_list(folder?)</code> - List files</li>
+            <li><code>network.file_search(query)</code> - Search files</li>
+        </ul>
+    </div>
+
+    <div class="card">
+        <h4 style="margin-bottom: 8px;">Agents</h4>
+        <ul style="color: var(--text-secondary); padding-left: 20px;">
+            <li><code>network.agents()</code> - List all agents</li>
+        </ul>
+    </div>
+</div>

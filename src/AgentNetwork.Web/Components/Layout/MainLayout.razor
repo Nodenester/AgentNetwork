@@ -1,0 +1,33 @@
+@inherits LayoutComponentBase
+
+<div class="app-container">
+    <nav class="sidebar">
+        <div class="sidebar-header">
+            <h1>Agent Network</h1>
+        </div>
+        <div class="sidebar-nav">
+            <NavLink href="" Match="NavLinkMatch.All" class="nav-link">
+                <span class="nav-icon">&#x25A0;</span>
+                Dashboard
+            </NavLink>
+            <NavLink href="chat" class="nav-link">
+                <span class="nav-icon">&#x2709;</span>
+                Chat
+            </NavLink>
+            <NavLink href="files" class="nav-link">
+                <span class="nav-icon">&#x1F4C1;</span>
+                Files
+            </NavLink>
+            <NavLink href="settings" class="nav-link">
+                <span class="nav-icon">&#x2699;</span>
+                Settings
+            </NavLink>
+        </div>
+        <div class="sidebar-footer">
+            <span class="version">v1.0.0</span>
+        </div>
+    </nav>
+    <main class="main-content">
+        @Body
+    </main>
+</div>

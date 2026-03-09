@@ -1,0 +1,310 @@
+@page "/chat"
+@inject AgentService AgentService
+@inject MessageService MessageService
+@inject NavigationManager Navigation
+@inject IDbContextFactory<AppDbContext> DbFactory
+@implements IDisposable
+
+<div class="chat-container">
+    <div class="chat-sidebar">
+        <div class="chat-sidebar-header">
+            <h3>Conversations</h3>
+        </div>
+        <div class="chat-list">
+            <div class="chat-section-title">Direct Messages</div>
+            @foreach (var agent in agents)
+            {
+                <div class="chat-item @(selectedAgent?.Id == agent.Id ? "active" : "")"
+                     @onclick="() => SelectAgent(agent)">
+                    <span class="status-dot @(agent.IsOnline ? "online" : "offline")"></span>
+                    <span class="chat-item-name">@agent.Name</span>
+                </div>
+            }
+
+            <div class="chat-section-title">Groups</div>
+            @foreach (var group in groups)
+            {
+                <div class="chat-item @(selectedGroup?.Id == group.Id ? "active" : "")"
+                     @onclick="() => SelectGroup(group)">
+                    <span style="color: var(--accent-purple);">#</span>
+                    <span class="chat-item-name">@group.Name</span>
+                </div>
+            }
+
+            <button class="btn btn-secondary new-group-btn" @onclick="ShowNewGroupDialog">
+                + New Group
+            </button>
+        </div>
+    </div>
+
+    <div class="chat-main">
+        @if (selectedAgent != null || selectedGroup != null)
+        {
+            <div class="chat-header">
+                <span class="chat-header-title">
+                    @if (selectedAgent != null)
+                    {
+                        <span class="status-dot @(selectedAgent.IsOnline ? "online" : "offline")" style="display: inline-block; margin-right: 8px;"></span>
+                        @selectedAgent.Name
+                        <span style="font-size: 12px; color: var(--text-muted); margin-left: 12px;">All messages involving this agent</span>
+                    }
+                    else if (selectedGroup != null)
+                    {
+                        <span style="color: var(--accent-purple);">#</span> @selectedGroup.Name
+                        <span style="font-size: 12px; color: var(--text-muted); margin-left: 12px;">@selectedGroup.Members.Count members</span>
+                    }
+                </span>
+            </div>
+            <div class="chat-messages" @ref="messagesContainer">
+                @foreach (var msg in messages)
+                {
+                    <div class="message">
+                        <div class="message-header">
+                            <span class="message-sender">@msg.SenderName</span>
+                            @if (!string.IsNullOrEmpty(msg.RecipientName))
+                            {
+                                <span style="color: var(--text-muted);"> → @msg.RecipientName</span>
+                            }
+                            <span class="message-time">@msg.SentAt.ToString("MMM d, h:mm tt")</span>
+                        </div>
+                        <div class="message-content">@msg.Content</div>
+                    </div>
+                }
+                @if (!messages.Any())
+                {
+                    <div class="empty-state">
+                        <p>No messages yet.</p>
+                        <p style="font-size: 12px; color: var(--text-muted);">Agents can send messages using <code>network_dm</code> or <code>network_group_send</code></p>
+                    </div>
+                }
+            </div>
+            <div class="chat-input-container">
+                <p style="color: var(--text-muted); font-size: 12px; text-align: center;">
+                    Messages are sent by agents using MCP tools. This view is read-only.
+                </p>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state" style="margin-top: 100px;">
+                <div class="empty-state-icon">&#x2709;</div>
+                <h3>Select a conversation</h3>
+                <p>Choose an agent or group from the sidebar to view messages.</p>
+            </div>
+        }
+    </div>
+</div>
+
+@if (showNewGroupDialog)
+{
+    <div class="modal-overlay" @onclick="CloseNewGroupDialog">
+        <div class="modal" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <span class="modal-title">Create New Group</span>
+                <button class="modal-close" @onclick="CloseNewGroupDialog">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label">Group Name</label>
+                    <input type="text" class="form-input" @bind="newGroupName"
+                           placeholder="e.g., project-discussion" @onkeypress="HandleGroupKeyPress" />
+                </div>
+                @if (!string.IsNullOrEmpty(groupError))
+                {
+                    <div class="alert alert-error">@groupError</div>
+                }
+                @if (!string.IsNullOrEmpty(groupSuccess))
+                {
+                    <div class="alert alert-success">@groupSuccess</div>
+                }
+                <button class="btn btn-primary" @onclick="CreateGroup">Create Group</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Agent> agents = new();
+    private List<ChatGroup> groups = new();
+    private List<ChatMessage> messages = new();
+    private Agent? selectedAgent;
+    private ChatGroup? selectedGroup;
+    private bool showNewGroupDialog;
+    private string newGroupName = "";
+    private string groupError = "";
+    private string groupSuccess = "";
+    private ElementReference messagesContainer;
+    private System.Threading.Timer? refreshTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+
+        // Check for agent query param
+        var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        if (Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("agent", out var agentName))
+        {
+            selectedAgent = agents.FirstOrDefault(a => a.Name == agentName.ToString());
+            if (selectedAgent != null)
+            {
+                await LoadMessages();
+            }
+        }
+
+        // Auto-refresh every 2 seconds
+        refreshTimer = new System.Threading.Timer(async _ =>
+        {
+            await LoadData();
+            await LoadMessages();
+            await InvokeAsync(StateHasChanged);
+        }, null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
+    }
+
+    private async Task LoadData()
+    {
+        agents = await AgentService.GetAllAgentsAsync();
+        groups = await MessageService.GetAllGroupsAsync();
+    }
+
+    private async Task SelectAgent(Agent agent)
+    {
+        selectedAgent = agent;
+        selectedGroup = null;
+        await LoadMessages();
+    }
+
+    private async Task SelectGroup(ChatGroup group)
+    {
+        selectedGroup = await MessageService.GetGroupByIdAsync(group.Id);
+        selectedAgent = null;
+        await LoadMessages();
+    }
+
+    private async Task LoadMessages()
+    {
+        messages.Clear();
+
+        using var db = await DbFactory.CreateDbContextAsync();
+
+        if (selectedAgent != null)
+        {
+            // Load all messages where this agent is sender OR recipient
+            var dbMessages = await db.Messages
+                .Include(m => m.Sender)
+                .Include(m => m.Recipient)
+                .Where(m => m.ChatGroupId == null &&
+                           (m.SenderId == selectedAgent.Id || m.RecipientId == selectedAgent.Id))
+                .OrderBy(m => m.SentAt)
+                .Take(100)
+                .ToListAsync();
+
+            messages = dbMessages.Select(m => new ChatMessage
+            {
+                SenderName = m.Sender.Name,
+                RecipientName = m.Recipient?.Name ?? "",
+                Content = m.Content,
+                SentAt = m.SentAt
+            }).ToList();
+        }
+        else if (selectedGroup != null)
+        {
+            var dbMessages = await db.Messages
+                .Include(m => m.Sender)
+                .Where(m => m.ChatGroupId == selectedGroup.Id)
+                .OrderBy(m => m.SentAt)
+                .Take(100)
+                .ToListAsync();
+
+            messages = dbMessages.Select(m => new ChatMessage
+            {
+                SenderName = m.Sender.Name,
+                Content = m.Content,
+                SentAt = m.SentAt
+            }).ToList();
+        }
+    }
+
+    private void ShowNewGroupDialog()
+    {
+        showNewGroupDialog = true;
+        newGroupName = "";
+        groupError = "";
+        groupSuccess = "";
+    }
+
+    private void CloseNewGroupDialog()
+    {
+        showNewGroupDialog = false;
+    }
+
+    private async Task HandleGroupKeyPress(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await CreateGroup();
+        }
+    }
+
+    private async Task CreateGroup()
+    {
+        groupError = "";
+        groupSuccess = "";
+
+        if (string.IsNullOrWhiteSpace(newGroupName))
+        {
+            groupError = "Please enter a group name";
+            return;
+        }
+
+        // Check if group already exists
+        var existing = await MessageService.GetGroupByNameAsync(newGroupName.Trim());
+        if (existing != null)
+        {
+            groupError = $"Group '{newGroupName}' already exists";
+            return;
+        }
+
+        // Create group (use first agent as creator, or 0 if no agents)
+        var firstAgent = agents.FirstOrDefault();
+        var creatorId = firstAgent?.Id ?? 0;
+
+        try
+        {
+            using var db = await DbFactory.CreateDbContextAsync();
+            var group = new ChatGroup
+            {
+                Name = newGroupName.Trim(),
+                CreatedAt = DateTime.UtcNow,
+                CreatedById = creatorId
+            };
+            db.ChatGroups.Add(group);
+            await db.SaveChangesAsync();
+
+            groupSuccess = $"Group '{newGroupName}' created!";
+            newGroupName = "";
+            await LoadData();
+
+            // Auto-close after success
+            await Task.Delay(1000);
+            showNewGroupDialog = false;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+            groupError = $"Error creating group: {ex.Message}";
+        }
+    }
+
+    public void Dispose()
+    {
+        refreshTimer?.Dispose();
+    }
+
+    private class ChatMessage
+    {
+        public string SenderName { get; set; } = "";
+        public string RecipientName { get; set; } = "";
+        public string Content { get; set; } = "";
+        public DateTime SentAt { get; set; }
+    }
+}

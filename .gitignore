@@ -1,0 +1,41 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.userprefs
+.vs/
+.vscode/
+
+# SQLite
+*.db
+*.db-shm
+*.db-wal
+
+# Data directories
+data/
+files/
+src/**/files/
+
+# Node
+node_modules/
+plugin/dist/
+*.log
+
+# IDE
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Build
+publish/
+
+# Claude Code local settings
+.claude/
+
+# Agent workspaces (empty)
+.agents/

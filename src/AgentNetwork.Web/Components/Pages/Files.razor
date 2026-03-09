@@ -1,0 +1,203 @@
+@page "/files"
+@inject FileService FileService
+
+<div class="page-header">
+    <h2>Shared Files</h2>
+    <p>Browse and manage files shared by agents</p>
+</div>
+
+<div class="files-toolbar">
+    <input type="text" class="search-input" placeholder="Search files..."
+           @bind="searchQuery" @bind:event="oninput" @onkeyup="Search" />
+</div>
+
+@if (!string.IsNullOrEmpty(currentPath))
+{
+    <div class="breadcrumb">
+        <span class="breadcrumb-item" @onclick="() => NavigateTo(null)">shared</span>
+        @foreach (var segment in GetPathSegments())
+        {
+            <span class="breadcrumb-separator">/</span>
+            @if (segment == GetPathSegments().Last())
+            {
+                <span class="breadcrumb-current">@segment</span>
+            }
+            else
+            {
+                <span class="breadcrumb-item" @onclick="() => NavigateToSegment(segment)">@segment</span>
+            }
+        }
+    </div>
+}
+
+<div class="card">
+    @if (items.Any())
+    {
+        <table class="files-table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Size</th>
+                    <th>Modified</th>
+                    <th>Uploaded By</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in items)
+                {
+                    <tr>
+                        <td>
+                            <span class="file-name" @onclick="() => ItemClicked(item)">
+                                <span class="file-icon">@(item.IsDirectory ? "&#x1F4C1;" : "&#x1F4C4;")</span>
+                                @item.Name
+                            </span>
+                        </td>
+                        <td>@(item.IsDirectory ? "-" : FormatSize(item.Size))</td>
+                        <td>@item.ModifiedAt.ToString("MMM d, yyyy h:mm tt")</td>
+                        <td>@(item.IsDirectory ? "-" : item.UploadedBy)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <div class="empty-state">
+            <div class="empty-state-icon">&#x1F4C1;</div>
+            <h3>No files yet</h3>
+            <p>Agents can upload files using the <code>network.file_write</code> tool.</p>
+        </div>
+    }
+</div>
+
+@if (showFileViewer)
+{
+    <div class="modal-overlay" @onclick="CloseFileViewer">
+        <div class="modal" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <span class="modal-title">@selectedFile?.Name</span>
+                <button class="modal-close" @onclick="CloseFileViewer">&times;</button>
+            </div>
+            <div class="modal-body">
+                <pre>@fileContent</pre>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<FileItem> items = new();
+    private string? currentPath;
+    private string searchQuery = "";
+    private bool showFileViewer;
+    private FileItem? selectedFile;
+    private string fileContent = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadFiles();
+    }
+
+    private async Task LoadFiles()
+    {
+        var fsItems = FileService.GetFileSystemTree(currentPath);
+        var dbFiles = await FileService.ListFilesAsync(currentPath);
+
+        items = fsItems.Select(f =>
+        {
+            var dbFile = dbFiles.FirstOrDefault(df => df.Path == f.Path);
+            return new FileItem
+            {
+                Name = f.Name,
+                Path = f.Path,
+                IsDirectory = f.IsDirectory,
+                Size = f.Size,
+                ModifiedAt = f.ModifiedAt,
+                UploadedBy = dbFile?.UploadedBy?.Name ?? "-"
+            };
+        }).ToList();
+    }
+
+    private async Task Search()
+    {
+        if (string.IsNullOrWhiteSpace(searchQuery))
+        {
+            await LoadFiles();
+        }
+        else
+        {
+            var results = await FileService.SearchFilesAsync(searchQuery);
+            items = results.Select(f => new FileItem
+            {
+                Name = f.FileName,
+                Path = f.Path,
+                IsDirectory = false,
+                Size = f.Size,
+                ModifiedAt = f.ModifiedAt,
+                UploadedBy = f.UploadedBy?.Name ?? "-"
+            }).ToList();
+        }
+    }
+
+    private async Task ItemClicked(FileItem item)
+    {
+        if (item.IsDirectory)
+        {
+            currentPath = item.Path;
+            await LoadFiles();
+        }
+        else
+        {
+            selectedFile = item;
+            fileContent = await FileService.ReadFileAsync(item.Path) ?? "Unable to read file";
+            showFileViewer = true;
+        }
+    }
+
+    private async Task NavigateTo(string? path)
+    {
+        currentPath = path;
+        await LoadFiles();
+    }
+
+    private async Task NavigateToSegment(string segment)
+    {
+        if (currentPath == null) return;
+
+        var segments = currentPath.Split('/');
+        var index = Array.IndexOf(segments, segment);
+        if (index >= 0)
+        {
+            currentPath = string.Join("/", segments.Take(index + 1));
+            await LoadFiles();
+        }
+    }
+
+    private string[] GetPathSegments()
+    {
+        return currentPath?.Split('/') ?? Array.Empty<string>();
+    }
+
+    private void CloseFileViewer()
+    {
+        showFileViewer = false;
+        selectedFile = null;
+    }
+
+    private string FormatSize(long bytes)
+    {
+        if (bytes < 1024) return $"{bytes} B";
+        if (bytes < 1024 * 1024) return $"{bytes / 1024.0:F1} KB";
+        return $"{bytes / (1024.0 * 1024.0):F1} MB";
+    }
+
+    private class FileItem
+    {
+        public string Name { get; set; } = "";
+        public string Path { get; set; } = "";
+        public bool IsDirectory { get; set; }
+        public long Size { get; set; }
+        public DateTime ModifiedAt { get; set; }
+        public string UploadedBy { get; set; } = "-";
+    }
+}

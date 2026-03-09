@@ -1,0 +1,15 @@
+version: '3.8'
+
+services:
+  agentnetwork:
+    build: .
+    ports:
+      - "5050:5050"
+    volumes:
+      - ./data:/app/data          # SQLite DB persistence
+      - ./files:/app/files        # Shared files persistence
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__DefaultConnection=Data Source=/app/data/agentnetwork.db
+      - SharedFilesPath=/app/files
+    restart: unless-stopped
